@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0",
+  "requestId": "uuid-v4",
+  "timestamp": "client_timestamp",
+  "channelName": "WEB",
+  "serviceName": "API_PURCHASE",
+  "serviceParams": {
+    "merchantUid": "M0910291",
+    "apiUserId": "1000416",
+    "apiKey": "API-675418888AHX",
+    "paymentMethod": "MWALLET_ACCOUNT",
+    "payerInfo": {
+      "accountNo": "252618827482"
+    },
+    "transactionInfo": {
+      "referenceId": "12334",
+      "invoiceId": "7896504",
+      "amount": 1.00,
+      "currency": "USD",
+      "description": "Test USD"
+    }
+  }
+}

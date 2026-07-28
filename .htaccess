@@ -1,0 +1,53 @@
+# ============================================================================
+# BIYO SYSTEM - Apache URL Rewrite Rules (.htaccess)
+# ============================================================================
+#
+# Filekan wuxuu maamulaa URL rewriting-ka (Clean URLs).
+# Wuxuu ka saaraa .php extension-ka URLs-ka si ay u noqdaan nadiif.
+#
+# TUSAALE:
+# - /biyo-system/login     → auth/login.php
+# - /biyo-system/register  → auth/register.php
+# - /biyo-system/admin     → admin/index.php
+# - /biyo-system/admin/orders → admin/orders.php (auto .php removal)
+#
+# ============================================================================
+
+RewriteEngine On
+RewriteBase /biyo-system/
+
+# ── 1. ROOT & HOME PAGE ──
+# Toos ugu wareeji index.php haddii root-ka la soo galo
+RewriteRule ^$ index.php [R=301,L]
+RewriteRule ^index\.php$ landing/index.php [L]
+RewriteRule ^home$ landing/index.php [L]
+
+# ── 2. AUTH ROUTES (Login, Register, Logout) ──
+RewriteRule ^login$ login.php [R=301,L]
+RewriteRule ^register$ register.php [R=301,L]
+RewriteRule ^logout$ logout.php [R=301,L]
+
+RewriteRule ^login\.php$ auth/login.php [L]
+RewriteRule ^register\.php$ auth/register.php [L]
+RewriteRule ^logout\.php$ auth/logout.php [L]
+
+# ── Panel Index Pages ──
+RewriteRule ^admin$ admin/index.php [R=301,L]
+RewriteRule ^driver$ driver/index.php [R=301,L]
+RewriteRule ^customer$ customer/index.php [R=301,L]
+
+# Haddii folder-ka toos loo soo galo, u wareeji index.php
+RewriteCond %{REQUEST_URI} ^/biyo-system/customer/$
+RewriteRule ^(.*)$ customer/index.php [R=301,L]
+RewriteCond %{REQUEST_URI} ^/biyo-system/admin/$
+RewriteRule ^(.*)$ admin/index.php [R=301,L]
+RewriteCond %{REQUEST_URI} ^/biyo-system/driver/$
+RewriteRule ^(.*)$ driver/index.php [R=301,L]
+
+# ── 3. AUTOMATIC .PHP REDIRECT (Force .php extension) ──
+# Haddii la dalbado URL aan lahayn .php, laakiin faylka uu jiro,
+# toos ugu wareeji (Redirect) URL-ka wata .php.
+# Tusaale: /admin/orders → /admin/orders.php
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}\.php -f
+RewriteRule ^(.*)$ $1.php [R=301,L]
