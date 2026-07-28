@@ -1,18 +1,40 @@
 <div align="center">
-  <img src="assets/img/logo.png" alt="Sahal Water Delivery logo" width="120">
+  <img src="assets/img/logo.png" alt="Sahal Water Delivery logo" width="150">
 
-  # Sahal Water Delivery
+  <h1>Sahal Water Delivery</h1>
 
-  **A complete water delivery, inventory, purchasing, payment, and fleet management system.**
+  <p>
+    <strong>Smart water delivery and business operations—all in one place.</strong>
+  </p>
 
-  Built with PHP, MySQL, JavaScript, and responsive CSS for administrators,
-  customers, and drivers.
+  <p>
+    Manage orders, tank inventory, supplier purchases, drivers, payments,
+    debts, expenses, and reports from one responsive platform.
+  </p>
 
-  ![PHP](https://img.shields.io/badge/PHP-8%2B-777BB4?logo=php&logoColor=white)
-  ![MySQL](https://img.shields.io/badge/MySQL-8%2B-4479A1?logo=mysql&logoColor=white)
-  ![XAMPP](https://img.shields.io/badge/XAMPP-Local%20Development-FB7A24?logo=apache&logoColor=white)
-  ![Responsive](https://img.shields.io/badge/UI-Responsive-0798A5)
-  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+  <p>
+    <img alt="PHP 8+" src="https://img.shields.io/badge/PHP-8%2B-777BB4?style=flat-square&logo=php&logoColor=white">
+    &nbsp;
+    <img alt="MySQL 8+" src="https://img.shields.io/badge/MySQL-8%2B-4479A1?style=flat-square&logo=mysql&logoColor=white">
+    &nbsp;
+    <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=111">
+    &nbsp;
+    <img alt="Responsive UI" src="https://img.shields.io/badge/UI-Responsive-0798A5?style=flat-square">
+    &nbsp;
+    <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-F5C518?style=flat-square"></a>
+  </p>
+
+  <p>
+    <a href="#system-preview">Preview</a>
+    &nbsp;•&nbsp;
+    <a href="#main-features">Features</a>
+    &nbsp;•&nbsp;
+    <a href="#local-installation">Installation</a>
+    &nbsp;•&nbsp;
+    <a href="#mobile-webview">Mobile</a>
+    &nbsp;•&nbsp;
+    <a href="#license">License</a>
+  </p>
 </div>
 
 ---
