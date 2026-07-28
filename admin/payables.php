@@ -121,7 +121,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['record_payable_paymen
     exit();
 }
 
-$purchases = $pdo->query("SELECT wp.purchase_id, wp.purchase_no FROM water_purchases wp ORDER BY wp.purchase_id DESC")->fetchAll();
+$purchases = $pdo->query("
+    SELECT wp.purchase_id,
+           CONCAT('PUR-', (SELECT COUNT(*) FROM water_purchases wp2 WHERE wp2.purchase_id <= wp.purchase_id)) AS purchase_no
+    FROM water_purchases wp
+    ORDER BY wp.purchase_id DESC
+")->fetchAll();
 $sources = $pdo->query("SELECT water_source_id,source_name FROM water_sources ORDER BY source_name")->fetchAll();
 $methods = admin_active_payment_methods($pdo);
 $accounts = $pdo->query("SELECT account_id, account_name FROM company_accounts WHERE status='Active' ORDER BY account_name")->fetchAll();
@@ -144,12 +149,12 @@ $sqlWhere = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 $countStmt = $pdo->prepare("SELECT COUNT(*) FROM supplier_payables sp $sqlWhere");
 $countStmt->execute($params);
 $pagination = ui_paginate((int)$countStmt->fetchColumn(), 20);
-$rowsStmt = $pdo->prepare("SELECT sp.supplier_payable_id, sp.purchase_id, sp.water_source_id, sp.original_amount, sp.paid_amount, sp.remaining_amount, sp.payable_status, sp.created_date, wp.purchase_no, ws.source_name FROM supplier_payables sp JOIN water_purchases wp ON wp.purchase_id=sp.purchase_id JOIN water_sources ws ON ws.water_source_id=sp.water_source_id $sqlWhere ORDER BY supplier_payable_id DESC LIMIT {$pagination['per_page']} OFFSET {$pagination['offset']}");
+$rowsStmt = $pdo->prepare("SELECT sp.supplier_payable_id, sp.purchase_id, sp.water_source_id, sp.original_amount, sp.paid_amount, sp.remaining_amount, sp.payable_status, sp.created_date, CONCAT('PUR-', (SELECT COUNT(*) FROM water_purchases wp2 WHERE wp2.purchase_id <= wp.purchase_id)) AS purchase_no, ws.source_name FROM supplier_payables sp JOIN water_purchases wp ON wp.purchase_id=sp.purchase_id JOIN water_sources ws ON ws.water_source_id=sp.water_source_id $sqlWhere ORDER BY supplier_payable_id DESC LIMIT {$pagination['per_page']} OFFSET {$pagination['offset']}");
 $rowsStmt->execute($params);
 $rows = $rowsStmt->fetchAll();
 $payableRemainingMap = [];
 $payablePhoneMap = [];
-$payableOptionsStmt = $pdo->query("SELECT sp.supplier_payable_id, sp.remaining_amount, wp.purchase_no, ws.source_name, ws.contact_phone FROM supplier_payables sp JOIN water_purchases wp ON wp.purchase_id=sp.purchase_id JOIN water_sources ws ON ws.water_source_id=sp.water_source_id WHERE sp.remaining_amount > 0 AND sp.payable_status = 'Active' ORDER BY sp.supplier_payable_id DESC");
+$payableOptionsStmt = $pdo->query("SELECT sp.supplier_payable_id, sp.remaining_amount, CONCAT('PUR-', (SELECT COUNT(*) FROM water_purchases wp2 WHERE wp2.purchase_id <= wp.purchase_id)) AS purchase_no, ws.source_name, ws.contact_phone FROM supplier_payables sp JOIN water_purchases wp ON wp.purchase_id=sp.purchase_id JOIN water_sources ws ON ws.water_source_id=sp.water_source_id WHERE sp.remaining_amount > 0 AND sp.payable_status = 'Active' ORDER BY sp.supplier_payable_id DESC");
 foreach($payableOptionsStmt->fetchAll() as $rowPayable){
     $remainingAmount = (float)$rowPayable['remaining_amount'];
     $payableOptions[$rowPayable['supplier_payable_id']] = $rowPayable['purchase_no'] . ' | ' . $rowPayable['source_name'] . ' | Rem: ' . number_format($remainingAmount, 2);
@@ -222,8 +227,8 @@ echo ui_summary_cards([
 </form></div></div>
 <section class="card"><h3>Supplier Payables</h3>
 <table><thead><tr><th>Purchase</th><th>Source</th><th>Original</th><th>Paid</th><th>Remaining</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>
-<?php foreach($rows as $r): ?><tr>
-<td><?php echo htmlspecialchars($r['purchase_no']); ?></td><td><?php echo htmlspecialchars($r['source_name']); ?></td><td><?php echo htmlspecialchars((string)$r['original_amount']); ?></td><td><?php echo htmlspecialchars((string)$r['paid_amount']); ?></td><td><?php echo htmlspecialchars((string)$r['remaining_amount']); ?></td><td><?php echo ui_status_badge((string)$r['payable_status']); ?></td><td><?php echo htmlspecialchars($r['created_date']); ?></td>
+<?php foreach($rows as $payableRowIndex => $r): ?><tr>
+<td><?php echo 'PUR-' . ((int)$pagination['offset'] + (int)$payableRowIndex + 1); ?></td><td><?php echo htmlspecialchars($r['source_name']); ?></td><td><?php echo htmlspecialchars((string)$r['original_amount']); ?></td><td><?php echo htmlspecialchars((string)$r['paid_amount']); ?></td><td><?php echo htmlspecialchars((string)$r['remaining_amount']); ?></td><td><?php echo ui_status_badge((string)$r['payable_status']); ?></td><td><?php echo htmlspecialchars($r['created_date']); ?></td>
 <td>
     <a class="action-text-btn" href="/biyo-system/admin/supplier_ledger?source_id=<?php echo (int)$r['water_source_id']; ?>">Ledger</a>
     <?php 

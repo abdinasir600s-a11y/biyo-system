@@ -546,6 +546,86 @@ body.dark-mode .card {
   border-color: #fed7aa;
   background: #fff7ed;
 }
+.movement-mixed {
+  color: #7e22ce;
+  border-color: #e9d5ff;
+  background: #faf5ff;
+}
+
+.field-inline-error {
+  display: block;
+  margin-top: 2px;
+  color: #dc2626;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.field-inline-error[hidden] {
+  display: none !important;
+}
+
+.ui-input.input-invalid {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1) !important;
+}
+
+.ui-field:has(.number-validation-popup) {
+  position: relative;
+}
+
+.number-validation-popup {
+  position: absolute;
+  z-index: 10020;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(430px, 90vw);
+  padding: 10px 12px;
+  border: 1px solid #a7a7a7;
+  border-radius: 4px;
+  background: #fff;
+  color: #202124;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.28);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.number-validation-popup::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 26px;
+  width: 14px;
+  height: 14px;
+  border-top: 1px solid #a7a7a7;
+  border-left: 1px solid #a7a7a7;
+  background: #fff;
+  transform: rotate(45deg);
+}
+
+.number-validation-popup[hidden] {
+  display: none !important;
+}
+
+.number-validation-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  background: #ef6c00;
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
 .toggle-form-btn {
   background: var(--primary);
   color: #fff;

@@ -923,25 +923,61 @@ document.addEventListener("DOMContentLoaded", () => {
       return Number.isFinite(n) ? n : 0;
     };
     const round2 = (x) => Math.round(x * 100) / 100;
+    let paidWasEdited = false;
+    const paidField = paidInput.closest(".ui-field");
+    const validationPopup = document.createElement("div");
+    validationPopup.className = "number-validation-popup";
+    validationPopup.hidden = true;
+    validationPopup.innerHTML = '<span class="number-validation-icon">!</span><span class="number-validation-message"></span>';
+    paidField?.appendChild(validationPopup);
+
+    const showPaidError = (message) => {
+      paidInput.setCustomValidity(message);
+      paidInput.setAttribute("aria-invalid", message !== "" ? "true" : "false");
+      const messageNode = validationPopup.querySelector(".number-validation-message");
+      if (messageNode) messageNode.textContent = message;
+      validationPopup.hidden = message === "";
+    };
     const apply = () => {
       const total = round2(num(qtyInput.value) * num(unitInput.value));
+      if (!paidWasEdited) {
+        paidInput.value = total.toFixed(2);
+      }
       const paid = Math.max(0, num(paidInput.value));
       totalEl.value = total.toFixed(2);
       balanceEl.value = round2(Math.max(0, total - paid)).toFixed(2);
       if (paid > total) {
-        paidInput.setCustomValidity("Lacagta aad bixinayso kama badnaan karto Total Cost-ka: " + total.toFixed(2) + ".");
+        showPaidError("Amount Paying Now cannot exceed Total Cost: " + total.toFixed(2) + ".");
       } else {
-        paidInput.setCustomValidity("");
+        showPaidError("");
       }
     };
-    [qtyInput, unitInput, paidInput].forEach((el) => {
+    [qtyInput, unitInput].forEach((el) => {
       el.addEventListener("input", apply);
       el.addEventListener("change", apply);
     });
+    paidInput.addEventListener("input", () => {
+      paidWasEdited = true;
+      apply();
+      const total = round2(num(qtyInput.value) * num(unitInput.value));
+      if (num(paidInput.value) > total) {
+        paidInput.reportValidity();
+      }
+    });
+    paidInput.addEventListener("change", () => {
+      apply();
+      const total = round2(num(qtyInput.value) * num(unitInput.value));
+      if (num(paidInput.value) > total) {
+        paidInput.reportValidity();
+      }
+    });
     modalForm.addEventListener("submit", (event) => {
       apply();
-      if (!paidInput.checkValidity()) {
+      const total = round2(num(qtyInput.value) * num(unitInput.value));
+      if (num(paidInput.value) > total) {
         event.preventDefault();
+        event.stopPropagation();
+        paidInput.focus();
         paidInput.reportValidity();
       }
     });
@@ -994,6 +1030,107 @@ document.addEventListener("DOMContentLoaded", () => {
     apply();
   };
   setupEditPurchaseReconciliationPreview();
+
+  const setupCompletePurchaseFormValidation = () => {
+    const purchaseForms = [
+      document.querySelector("#purchaseModal form"),
+      document.getElementById("editPurchaseForm")
+    ].filter(Boolean);
+
+    purchaseForms.forEach((form) => {
+      const source = form.querySelector("select[name='water_source_id']");
+      const qty = form.querySelector("input[name='quantity_fuusto']");
+      const unit = form.querySelector("input[name='unit_cost']");
+      const amount = form.querySelector(
+        "input[name='paid_amount'], input[name='purchase_additional_payment']"
+      );
+      const method = form.querySelector("select[name='purchase_payment_method_id']");
+      const methodWrap = form.querySelector(".js-purchase-payment-method-wrap");
+      const totalPreview = form.querySelector("#purchase_total_preview, #purchase_edit_total_preview");
+      const paidDb = form.querySelector("#purchase_edit_paid_db");
+
+      const moneyPattern = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
+      const quantityPattern = /^[1-9][0-9]*$/;
+      const number = (value) => {
+        const parsed = Number.parseFloat(String(value || "").trim());
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+
+      const validate = () => {
+        if (source) {
+          source.setCustomValidity(source.value ? "" : "Please select a Water Source.");
+        }
+        if (qty) {
+          const rawQty = String(qty.value || "").trim();
+          qty.setCustomValidity(
+            quantityPattern.test(rawQty)
+              ? ""
+              : "Enter a whole Quantity of 1 or greater. Do not start with zero."
+          );
+        }
+        if (unit) {
+          const rawUnit = String(unit.value || "").trim();
+          unit.setCustomValidity(
+            moneyPattern.test(rawUnit) && number(rawUnit) > 0
+              ? ""
+              : "Unit Cost must be greater than zero. Decimals are allowed."
+          );
+        }
+        if (amount) {
+          const rawAmount = String(amount.value || "").trim();
+          const amountValue = number(rawAmount);
+          const hasPayment = amountValue > 0;
+          if (methodWrap) {
+            methodWrap.style.display = hasPayment ? "" : "none";
+          }
+          if (method && !hasPayment && method.value) {
+            method.value = "";
+            method.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          const totalValue = number(totalPreview?.value);
+          const oldPaid = number(paidDb?.value);
+          const maximum = form.id === "editPurchaseForm"
+            ? Math.max(0, totalValue - oldPaid)
+            : totalValue;
+          let amountError = "";
+          if (!moneyPattern.test(rawAmount) || amountValue < 0) {
+            amountError = "Amount Paying must be zero or greater. Decimals are allowed.";
+          } else if (amountValue > maximum + 0.000001) {
+            amountError = "Amount Paying cannot exceed " +
+              (form.id === "editPurchaseForm" ? "the new Balance Due: " : "Total Cost: ") +
+              maximum.toFixed(2) + ".";
+          }
+          amount.setCustomValidity(amountError);
+          if (method) {
+            method.setCustomValidity(
+              amountValue > 0 && !method.value
+                ? "Please select a Payment Method when paying an amount."
+                : ""
+            );
+          }
+        }
+        return form.checkValidity();
+      };
+
+      [source, qty, unit, amount, method].forEach((field) => {
+        if (!field) return;
+        field.addEventListener("input", validate);
+        field.addEventListener("change", validate);
+      });
+
+      form.addEventListener("submit", (event) => {
+        if (validate()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const firstInvalid = form.querySelector(":invalid");
+        firstInvalid?.focus();
+        firstInvalid?.reportValidity();
+      });
+
+      validate();
+    });
+  };
+  setupCompletePurchaseFormValidation();
 
   const setupPaymentDynamicForm = () => {
     const form = document.querySelector("#paymentModal form");

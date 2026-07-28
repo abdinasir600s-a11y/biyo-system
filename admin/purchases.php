@@ -70,6 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_purchase']) &&
             throw new RuntimeException('Purchase not found.');
         }
 
+        $sourceId = (int)($_POST['water_source_id'] ?? 0);
+        $sourceCheck = $pdo->prepare("SELECT source_type FROM water_sources WHERE water_source_id = ? LIMIT 1");
+        $sourceCheck->execute([$sourceId]);
+        if ($sourceId <= 0 || $sourceCheck->fetchColumn() !== 'Well') {
+            throw new RuntimeException('Please select a valid Well water source.');
+        }
         $newQty = purchase_parse_positive_integer($_POST['quantity_fuusto'] ?? '', 'Quantity');
         $newUnitCost = purchase_parse_money($_POST['unit_cost'] ?? '', 'Unit Cost');
         $newTotal = round($newQty * $newUnitCost, 2);
@@ -79,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_purchase']) &&
         $stmt = $pdo->prepare("UPDATE water_purchases SET order_id=?, water_source_id=?, quantity_fuusto=?, unit_cost=?, notes=? WHERE purchase_id=?");
         $stmt->execute([
             $orderId,
-            (int)$_POST['water_source_id'],
+            $sourceId,
             $newQty,
             $newUnitCost,
             $_POST['notes'] ?: null,
@@ -437,7 +443,16 @@ foreach ($payAccounts as $a) {
 }
 $search = trim((string)($_GET['search'] ?? ''));
 $filter = trim((string)($_GET['filter'] ?? ''));
-$purchaseWhere = ["deleted_at IS NULL"];
+$purchaseWhere = [
+    "deleted_at IS NULL",
+    "NOT EXISTS (
+        SELECT 1
+        FROM orders mixed_order
+        WHERE mixed_order.order_id = water_purchases.order_id
+          AND COALESCE(mixed_order.fulfill_from_stock_fuusto, 0) > 0
+          AND COALESCE(mixed_order.purchase_quantity_fuusto, 0) > 0
+    )"
+];
 $purchaseParams = [];
 $orderWhere = ["deleted_at IS NULL", "COALESCE(fulfill_from_stock_fuusto, 0) > 0"];
 $orderParams = [];
@@ -457,11 +472,16 @@ if ($hasAddsToInventory && $filter === 'stock_in') {
     $orderWhere[] = "1 = 0";
 }
 if ($hasAddsToInventory && $filter === 'direct_sold') {
-    $purchaseWhere[] = "adds_to_inventory = 0";
+    $purchaseWhere[] = "adds_to_inventory = 0 AND EXISTS (SELECT 1 FROM orders fo WHERE fo.order_id = water_purchases.order_id AND COALESCE(fo.fulfill_from_stock_fuusto, 0) = 0 AND COALESCE(fo.purchase_quantity_fuusto, 0) > 0)";
     $orderWhere[] = "1 = 0";
 }
 if ($filter === 'sold_from_tank') {
     $purchaseWhere[] = "1 = 0";
+    $orderWhere[] = "COALESCE(purchase_quantity_fuusto, 0) = 0";
+}
+if ($filter === 'mixed') {
+    $purchaseWhere[] = "1 = 0";
+    $orderWhere[] = "COALESCE(purchase_quantity_fuusto, 0) > 0";
 }
 $purchaseSqlWhere = 'WHERE ' . implode(' AND ', $purchaseWhere);
 $orderSqlWhere = 'WHERE ' . implode(' AND ', $orderWhere);
@@ -478,13 +498,30 @@ $countStmt->execute($movementParams);
 $movementCount = (int)$countStmt->fetchColumn();
 $pagination = ui_paginate($movementCount, 20);
 $addsSelect = $hasAddsToInventory ? "adds_to_inventory" : "0 AS adds_to_inventory";
+$addsValueExpression = $hasAddsToInventory ? "adds_to_inventory" : "0";
 $rowsSelect = "
     SELECT *
     FROM (
         SELECT
-            'purchase' AS source_type,
+            CASE
+                WHEN {$addsValueExpression} = 1 THEN 'stock_in'
+                ELSE 'direct_sold'
+            END AS source_type,
             purchase_id AS record_id,
             purchase_no AS movement_no,
+            (
+                SELECT COUNT(*)
+                FROM water_purchases wp2
+                WHERE wp2.purchase_id <= water_purchases.purchase_id
+                  AND wp2.deleted_at IS NULL
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM orders mixed_order2
+                      WHERE mixed_order2.order_id = wp2.order_id
+                        AND COALESCE(mixed_order2.fulfill_from_stock_fuusto, 0) > 0
+                        AND COALESCE(mixed_order2.purchase_quantity_fuusto, 0) > 0
+                  )
+            ) AS purchase_seq,
             quantity_fuusto AS quantity,
             unit_cost,
             payment_status AS status,
@@ -496,10 +533,14 @@ $rowsSelect = "
         {$purchaseSqlWhere}
         UNION ALL
         SELECT
-            'sold_from_tank' AS source_type,
+            CASE WHEN COALESCE(purchase_quantity_fuusto, 0) > 0 THEN 'mixed' ELSE 'sold_from_tank' END AS source_type,
             order_id AS record_id,
             order_no AS movement_no,
-            fulfill_from_stock_fuusto AS quantity,
+            NULL AS purchase_seq,
+            CASE
+                WHEN COALESCE(purchase_quantity_fuusto, 0) > 0 THEN requested_quantity_fuusto
+                ELSE fulfill_from_stock_fuusto
+            END AS quantity,
             customer_unit_price AS unit_cost,
             order_status AS status,
             0 AS adds_to_inventory,
@@ -526,11 +567,13 @@ $soldFromTankQty = (int)$pdo->query("
     FROM orders
     WHERE deleted_at IS NULL
       AND COALESCE(fulfill_from_stock_fuusto, 0) > 0
+      AND COALESCE(purchase_quantity_fuusto, 0) = 0
 ")->fetchColumn();
 $stockOnHand = admin_recalculate_global_tank_balance($pdo);
 $passThroughSoldQty = $hasAddsToInventory
-    ? (int)$pdo->query("SELECT COALESCE(SUM(quantity_fuusto), 0) FROM water_purchases WHERE adds_to_inventory = 0 AND deleted_at IS NULL")->fetchColumn()
+    ? (int)$pdo->query("SELECT COALESCE(SUM(wp.quantity_fuusto), 0) FROM water_purchases wp JOIN orders o ON o.order_id = wp.order_id WHERE wp.adds_to_inventory = 0 AND wp.deleted_at IS NULL AND COALESCE(o.fulfill_from_stock_fuusto, 0) = 0 AND COALESCE(o.purchase_quantity_fuusto, 0) > 0")->fetchColumn()
     : 0;
+$mixedQty = (int)$pdo->query("SELECT COALESCE(SUM(requested_quantity_fuusto), 0) FROM orders WHERE deleted_at IS NULL AND COALESCE(fulfill_from_stock_fuusto, 0) > 0 AND COALESCE(purchase_quantity_fuusto, 0) > 0")->fetchColumn();
 $soldQty = $passThroughSoldQty + $soldFromTankQty;
 $lowStockThreshold = max(0, (int)admin_setting($pdo, 'low_tank_threshold', '100'));
 $stockIsLow = $stockOnHand <= $lowStockThreshold;
@@ -543,7 +586,24 @@ if (isset($_GET['view']) && ctype_digit($_GET['view'])) {
 }
 $editPurchase = null;
 if (isset($_GET['edit']) && ctype_digit($_GET['edit'])) {
-    $s = $pdo->prepare("SELECT * FROM water_purchases WHERE purchase_id=?");
+    $s = $pdo->prepare("
+        SELECT wp.*,
+            (
+                SELECT COUNT(*)
+                FROM water_purchases wp2
+                WHERE wp2.purchase_id <= wp.purchase_id
+                  AND wp2.deleted_at IS NULL
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM orders mixed_order
+                      WHERE mixed_order.order_id = wp2.order_id
+                        AND COALESCE(mixed_order.fulfill_from_stock_fuusto, 0) > 0
+                        AND COALESCE(mixed_order.purchase_quantity_fuusto, 0) > 0
+                  )
+            ) AS display_purchase_seq
+        FROM water_purchases wp
+        WHERE wp.purchase_id=?
+    ");
     $s->execute([(int)$_GET['edit']]);
     $editPurchase = $s->fetch();
 }
@@ -558,12 +618,13 @@ echo ui_summary_cards([
     ['icon' => 'fi fi-rr-box-open', 'value' => $stockOnHand, 'display_value' => number_format($stockOnHand), 'label' => 'Stock On Hand', 'color' => $stockIsLow ? 'c4' : 'c1'],
     ['icon' => 'fi fi-rr-arrow-circle-down', 'value' => $soldFromTankQty, 'display_value' => '-' . number_format($soldFromTankQty), 'label' => 'Sold From Tank', 'color' => 'c5'],
     ['icon' => 'fi fi-rr-truck-loading', 'value' => $passThroughSoldQty, 'display_value' => '-' . number_format($passThroughSoldQty), 'label' => 'Direct Sold', 'color' => 'c3'],
+    ['icon' => 'fi fi-rr-shuffle', 'value' => $mixedQty, 'display_value' => number_format($mixedQty), 'label' => 'Mixed', 'color' => 'c5'],
 ]);
 ?>
 <div class="page-actions"><button class="toggle-form-btn" type="button" data-open-modal="purchaseModal">New Purchase</button></div>
 <section class="card"><form class="ui-form" method="GET">
 <?php echo ui_input('search','Search','text',$search,'purchase or order no',false); ?>
-<?php echo ui_select('filter','Filter',[''=>'All','Unpaid'=>'Unpaid','Partially Paid'=>'Partially Paid','Paid'=>'Paid','stock_in'=>'Stock In','sold_from_tank'=>'Sold From Tank','direct_sold'=>'Direct Sold'],$filter,false); ?>
+<?php echo ui_select('filter','Filter',[''=>'All','Unpaid'=>'Unpaid','Partially Paid'=>'Partially Paid','Paid'=>'Paid','stock_in'=>'Stock In','sold_from_tank'=>'Sold From Tank','direct_sold'=>'Direct Sold','mixed'=>'Mixed'],$filter,false); ?>
 <div class="ui-full"><?php echo ui_button('Apply Filters','apply_filters'); ?></div>
 </form></section>
 <?php if ($viewPurchase): ?>
@@ -580,7 +641,20 @@ echo ui_summary_cards([
 <input type="hidden" id="purchasePaymentMethodDefaults" value="<?php echo htmlspecialchars(json_encode($purchaseMethodDefaults)); ?>">
 <input type="hidden" id="purchasePaymentAccountNames" value="<?php echo htmlspecialchars(json_encode($purchaseAccountNameMap)); ?>">
 <input type="hidden" class="js-evc-plus-phone-map" data-ref-name="water_source_id" value="<?php echo htmlspecialchars(json_encode($sourcePhoneMap)); ?>">
-<?php echo ui_select('order_id','Order',$orderOptions,(string)$editPurchase['order_id']); ?>
+<?php
+    $editOrderId = (string)($editPurchase['order_id'] ?? '');
+    $editPurchaseDisplayNo = 'PUR-' . (int)($editPurchase['display_purchase_seq'] ?? $editPurchase['purchase_id']);
+    $editPurchaseLinkLabel = $editOrderId !== ''
+        ? $editPurchaseDisplayNo . ' — Linked to ' . (string)($orderOptions[$editOrderId] ?? ('Order #' . $editOrderId))
+        : (!empty($editPurchase['adds_to_inventory'])
+            ? $editPurchaseDisplayNo . ' — Standalone Stock In'
+            : $editPurchaseDisplayNo . ' — Standalone Purchase');
+?>
+<input type="hidden" name="order_id" value="<?php echo htmlspecialchars($editOrderId); ?>">
+<div class="ui-field">
+    <label for="purchase_link_display">Purchase Link</label>
+    <input class="ui-input" type="text" id="purchase_link_display" value="<?php echo htmlspecialchars($editPurchaseLinkLabel); ?>" readonly>
+</div>
 <?php echo ui_select('water_source_id','Water Source',$sourceOptions,(string)$editPurchase['water_source_id']); ?>
 <?php echo ui_input('quantity_fuusto','Quantity (Fuusto)','text',(string)$editPurchase['quantity_fuusto'],'',true,'js-whole-quantity',['inputmode'=>'numeric','pattern'=>'[1-9][0-9]*']); ?>
 <div class="ui-field">
@@ -601,13 +675,12 @@ echo ui_summary_cards([
 </div>
 <?php echo ui_input('notes','Purchase Notes','text',$editPurchase['notes'] ?? '','optional',false); ?>
 <hr class="purchase-section-divider ui-full">
-<h4 class="purchase-payment-heading ui-full">Supplier payment (optional)</h4>
-<p class="muted ui-full" style="margin:0 0 0.75rem;">Record extra payment toward this purchase (updates <code>payments</code>, payable, and purchase status).</p>
+<h4 class="purchase-payment-heading ui-full">Supplier payment</h4>
 <?php echo ui_input('purchase_additional_payment','Amount Paying Now','text','0','0 if none',false,'js-money-zero',['inputmode'=>'decimal']); ?>
-<?php echo ui_select('purchase_payment_method_id','Payment Method',$purchaseMethodOptions,'',false); ?>
+<?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-purchase-payment-method-wrap" style="display:none;"', ui_select('purchase_payment_method_id','Payment Method',$purchaseMethodOptions,'',false)); ?>
 <input type="hidden" id="purchase_company_account_id_edit" name="purchase_company_account_id" value="">
-<?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('purchase_payer_phone', 'EVC-Plus Phone', 'text', '', 'empty = system API phone', false, '', ['data-evc-plus-phone' => '1', 'data-evc-plus-optional' => '1'])); ?>
-<?php echo ui_input('purchase_payment_note','Payment Notes','text','','optional',false); ?>
+<?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('purchase_payer_phone', 'EVC-Plus Phone', 'text', '', 'Enter EVC-Plus mobile number', false, '', ['inputmode' => 'tel', 'autocomplete' => 'tel', 'data-evc-plus-phone' => '1', 'data-evc-plus-optional' => '1'])); ?>
+<?php echo ui_input('purchase_payment_note','Payment Notes','text','','Enter payment notes',false); ?>
 <div class="ui-full"><?php echo ui_button('Update Purchase','update_purchase'); ?></div>
 </form></section>
 <?php endif; ?>
@@ -618,7 +691,7 @@ echo ui_summary_cards([
     <input type="hidden" id="purchasePaymentAccountNamesModal" value="<?php echo htmlspecialchars(json_encode($purchaseAccountNameMap)); ?>">
     <input type="hidden" class="js-evc-plus-phone-map" data-ref-name="water_source_id" value="<?php echo htmlspecialchars(json_encode($sourcePhoneMap)); ?>">
     <?php echo ui_select('water_source_id','Water Source',$sourceOptions); ?>
-    <?php echo ui_input('quantity_fuusto','Quantity (Fuusto)','text','','1 or greater',true,'js-whole-quantity',['inputmode'=>'numeric','pattern'=>'[1-9][0-9]*']); ?>
+    <?php echo ui_input('quantity_fuusto','Quantity (Fuusto)','text','','Whole number, 1 or greater',true,'js-whole-quantity',['inputmode'=>'numeric','pattern'=>'[1-9][0-9]*']); ?>
     <div class="ui-field">
         <label for="unit_cost">Unit Cost</label>
         <input class="ui-input js-money-positive" type="text" inputmode="decimal" id="unit_cost" name="unit_cost" value="" placeholder="Greater than 0" required>
@@ -634,11 +707,11 @@ echo ui_summary_cards([
     <?php echo ui_input('notes','Purchase Notes','text','','optional',false); ?>
     <hr class="purchase-section-divider ui-full">
     <h4 class="purchase-payment-heading ui-full">Supplier payment</h4>
-    <?php echo ui_input('paid_amount','Amount Paying Now','text','0','0 = unpaid',false,'js-money-zero',['inputmode'=>'decimal']); ?>
-    <?php echo ui_select('purchase_payment_method_id','Payment Method',$purchaseMethodOptions,'',false); ?>
+    <?php echo ui_input('paid_amount','Amount Paying Now','text','0','0 = unpaid',false,'js-money-zero',['inputmode'=>'decimal','title'=>'Enter 0 for unpaid, or an amount up to Total Cost.']); ?>
+    <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-purchase-payment-method-wrap" style="display:none;"', ui_select('purchase_payment_method_id','Payment Method',$purchaseMethodOptions,'',false)); ?>
     <input type="hidden" id="purchase_company_account_id_modal" name="purchase_company_account_id" value="">
-    <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('purchase_payer_phone', 'EVC-Plus Phone', 'text', '', 'empty = system API phone', false, '', ['data-evc-plus-phone' => '1', 'data-evc-plus-optional' => '1'])); ?>
-    <?php echo ui_input('purchase_payment_note','Payment Notes','text','','optional',false); ?>
+    <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('purchase_payer_phone', 'EVC-Plus Phone', 'text', '', 'Enter EVC-Plus mobile number', false, '', ['inputmode' => 'tel', 'autocomplete' => 'tel', 'data-evc-plus-phone' => '1', 'data-evc-plus-optional' => '1'])); ?>
+    <?php echo ui_input('purchase_payment_note','Payment Notes','text','','Enter payment notes',false); ?>
     <div class="ui-full"><?php echo ui_button('Save Purchase','create_purchase'); ?></div>
   </form>
 </div></div>
@@ -648,15 +721,19 @@ echo ui_summary_cards([
 <?php
     $qty = (int)$r['quantity'];
     $sourceType = (string)$r['source_type'];
-    if ($sourceType === 'sold_from_tank') {
+    if ($sourceType === 'sold_from_tank' || $sourceType === 'mixed') {
         $movementHtml = '<span class="movement-chip movement-tank-sold">Sold From Tank -' . $qty . '</span>';
+        if ($sourceType === 'mixed') {
+            $movementHtml = '<span class="movement-chip movement-mixed">Mixed ' . $qty . '</span>';
+        }
         $unitCost = (float)$r['unit_cost'] > 0 ? number_format((float)$r['unit_cost'], 2) : '&mdash;';
         $actionsHtml = ui_action_icons('', '', '/biyo-system/admin/order_detail.php?order_id=' . (int)$r['order_id']);
     } else {
-        $isStockIn = !empty($r['adds_to_inventory']);
-        $movementHtml = $isStockIn
-            ? '<span class="movement-chip movement-stock-in">Stock In +' . $qty . '</span>'
-            : '<span class="movement-chip movement-direct-sold">Direct Sold -' . $qty . '</span>';
+        if ($sourceType === 'stock_in') {
+            $movementHtml = '<span class="movement-chip movement-stock-in">Stock In +' . $qty . '</span>';
+        } else {
+            $movementHtml = '<span class="movement-chip movement-direct-sold">Direct Sold -' . $qty . '</span>';
+        }
         $unitCost = htmlspecialchars((string)$r['unit_cost']);
         $actionsHtml = ui_action_icons(
             '',
@@ -665,7 +742,7 @@ echo ui_summary_cards([
         );
     }
 ?>
-<td><?php echo htmlspecialchars($r['movement_no']); ?></td><td><?php echo $qty; ?></td><td><?php echo $movementHtml; ?></td><td><?php echo $unitCost; ?></td><td><?php echo ui_status_badge((string)$r['status']); ?></td>
+<td><?php echo $r['purchase_seq'] !== null ? 'PUR-' . (int)$r['purchase_seq'] : htmlspecialchars($r['movement_no']); ?></td><td><?php echo $qty; ?></td><td><?php echo $movementHtml; ?></td><td><?php echo $unitCost; ?></td><td><?php echo ui_status_badge((string)$r['status']); ?></td>
                 <td>
                     <?php echo $actionsHtml; ?>
                 </td>
