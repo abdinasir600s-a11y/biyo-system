@@ -177,6 +177,35 @@ function admin_get_flash(): ?array {
     return $flash;
 }
 
+function admin_upsert_customer_notification(
+    PDO $pdo,
+    int $customerId,
+    int $orderId,
+    string $title,
+    string $message
+): void {
+    $existing = $pdo->prepare("
+        SELECT notification_id
+        FROM customer_notifications
+        WHERE customer_id = ? AND order_id = ? AND title = ?
+        LIMIT 1
+    ");
+    $existing->execute([$customerId, $orderId, $title]);
+    $notificationId = (int)($existing->fetchColumn() ?: 0);
+    if ($notificationId > 0) {
+        $pdo->prepare("
+            UPDATE customer_notifications
+            SET message = ?, is_read = 0, created_at = CURRENT_TIMESTAMP
+            WHERE notification_id = ?
+        ")->execute([$message, $notificationId]);
+        return;
+    }
+    $pdo->prepare("
+        INSERT INTO customer_notifications (customer_id, order_id, title, message)
+        VALUES (?, ?, ?, ?)
+    ")->execute([$customerId, $orderId, $title, $message]);
+}
+
 // Strict server-side validation for the shared order fulfillment form.
 // order_detail.php is intentionally kept compatible, while malformed numeric
 // input is rejected here before its legacy int/float casts can truncate it.

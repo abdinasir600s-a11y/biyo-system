@@ -419,7 +419,7 @@ echo ui_summary_cards([
     <table>
         <thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Direction</th><th>Method</th><th>Amount</th><th>Action</th></tr></thead>
         <tbody>
-        <?php foreach ($payments as $row): ?>
+        <?php foreach ($payments as $paymentRowIndex => $row): ?>
             <tr>
                 <td><?php echo htmlspecialchars($row['payment_date']); ?></td>
                 <td>
@@ -435,12 +435,13 @@ echo ui_summary_cards([
                 </td>
                 <td>
                     <?php 
+                    $displayReferenceNo = (int)$pagination['offset'] + (int)$paymentRowIndex + 1;
                     if ($row['reference_type'] === 'DebtPayment') {
-                        echo 'Customer: ' . htmlspecialchars($row['customer_name'] ?? 'Unknown');
+                        echo $displayReferenceNo . ' — Customer: ' . htmlspecialchars($row['customer_name'] ?? 'Unknown');
                     } elseif ($row['reference_type'] === 'SupplierDebtPay') {
-                        echo 'Source: ' . htmlspecialchars($row['water_source_name'] ?? 'Unknown');
+                        echo $displayReferenceNo . ' — Source: ' . htmlspecialchars($row['water_source_name'] ?? 'Unknown');
                     } else {
-                        echo htmlspecialchars((string)$row['reference_id']);
+                        echo $displayReferenceNo;
                     }
                     ?>
                 </td>

@@ -50,10 +50,12 @@ function tanker_type_duplicate(PDO $pdo, string $name, int $capacity, ?int $excl
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_type']) && ctype_digit($_POST['tanker_type_id'] ?? '')) {
     try {
         $name = trim((string)($_POST['tanker_name'] ?? ''));
-        $capacity = (int)($_POST['capacity_fuusto'] ?? 0);
-        if ($name === '' || $capacity <= 0) {
-            throw new RuntimeException('Tanker name and capacity are required.');
+        $capacityRaw = trim((string)($_POST['capacity_fuusto'] ?? ''));
+        if (!preg_match('/^[1-9][0-9]*$/', $capacityRaw) || (int)$capacityRaw < 5) {
+            throw new RuntimeException('Capacity must be a whole number of 5 or greater.');
         }
+        $capacity = (int)$capacityRaw;
+        if ($name === '') { throw new RuntimeException('Tanker name is required.'); }
         $duplicateMessage = tanker_type_duplicate($pdo, $name, $capacity, (int)$_POST['tanker_type_id']);
         if ($duplicateMessage) {
             throw new RuntimeException($duplicateMessage);
@@ -84,10 +86,12 @@ if (isset($_GET['delete']) && ctype_digit($_GET['delete'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_type'])) {
     try {
         $name = trim((string)($_POST['tanker_name'] ?? ''));
-        $capacity = (int)($_POST['capacity_fuusto'] ?? 0);
-        if ($name === '' || $capacity <= 0) {
-            throw new RuntimeException('Tanker name and capacity are required.');
+        $capacityRaw = trim((string)($_POST['capacity_fuusto'] ?? ''));
+        if (!preg_match('/^[1-9][0-9]*$/', $capacityRaw) || (int)$capacityRaw < 5) {
+            throw new RuntimeException('Capacity must be a whole number of 5 or greater.');
         }
+        $capacity = (int)$capacityRaw;
+        if ($name === '') { throw new RuntimeException('Tanker name is required.'); }
         $duplicateMessage = tanker_type_duplicate($pdo, $name, $capacity);
         if ($duplicateMessage) {
             throw new RuntimeException($duplicateMessage);
@@ -157,7 +161,7 @@ echo ui_summary_cards([
 <section class="card"><h3>Edit Tanker Type</h3><form class="ui-form tanker-type-form" method="POST" data-current-tanker-type-id="<?php echo (int)$editType['tanker_type_id']; ?>">
 <input type="hidden" name="tanker_type_id" value="<?php echo (int)$editType['tanker_type_id']; ?>">
 <?php echo ui_input('tanker_name', 'Tanker Name', 'text', $editType['tanker_name']); ?>
-<?php echo ui_input('capacity_fuusto', 'Capacity (Fuusto)', 'number', (string)$editType['capacity_fuusto'], '', true, '', ['min' => '1', 'step' => '1']); ?>
+<?php echo ui_input('capacity_fuusto', 'Capacity (Fuusto)', 'text', (string)$editType['capacity_fuusto'], '5 or greater', true, 'js-tanker-capacity', ['inputmode' => 'numeric', 'pattern' => '(?:[5-9]|[1-9][0-9]+)']); ?>
 <?php echo ui_select('status', 'Status', ['Active' => 'Active', 'Inactive' => 'Inactive'], $editType['status'] ?? 'Active'); ?>
 <div class="ui-full"><?php echo ui_button('Update Type', 'update_type'); ?></div>
 </form></section>
@@ -167,7 +171,7 @@ echo ui_summary_cards([
         <div class="modal-head"><h3>New Tanker Type</h3><button class="modal-close-btn" type="button" data-close-modal>x</button></div>
         <form class="ui-form tanker-type-form" method="POST" data-current-tanker-type-id="">
             <?php echo ui_input('tanker_name', 'Tanker Name'); ?>
-            <?php echo ui_input('capacity_fuusto', 'Capacity (Fuusto)', 'number', '', '', true, '', ['min' => '1', 'step' => '1']); ?>
+            <?php echo ui_input('capacity_fuusto', 'Capacity (Fuusto)', 'text', '', '5 or greater', true, 'js-tanker-capacity', ['inputmode' => 'numeric', 'pattern' => '(?:[5-9]|[1-9][0-9]+)']); ?>
             <div class="ui-full"><?php echo ui_button('Save Type', 'create_type'); ?></div>
         </form>
     </div>
@@ -252,12 +256,30 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     document.querySelectorAll('.tanker-type-form').forEach((form) => {
+        const liveCapacityInput = form.querySelector('input[name="capacity_fuusto"]');
+        liveCapacityInput?.addEventListener('input', () => {
+            liveCapacityInput.value = liveCapacityInput.value.replace(/[^0-9]/g, '');
+            const valid = /^[1-9][0-9]*$/.test(liveCapacityInput.value) && Number(liveCapacityInput.value) >= 5;
+            liveCapacityInput.setCustomValidity(
+                liveCapacityInput.value !== '' && !valid
+                    ? 'Enter a whole capacity of 5 or greater.'
+                    : ''
+            );
+        });
         form.addEventListener('submit', (event) => {
             const currentId = Number(form.dataset.currentTankerTypeId || 0);
             const nameInput = form.querySelector('input[name="tanker_name"]');
             const capacityInput = form.querySelector('input[name="capacity_fuusto"]');
             const name = (nameInput?.value || '').trim().toLowerCase();
             const capacity = Number(capacityInput?.value || 0);
+            if (!/^[1-9][0-9]*$/.test(capacityInput?.value || '') || capacity < 5) {
+                event.preventDefault();
+                capacityInput.setCustomValidity('Enter a whole capacity of 5 or greater.');
+                capacityInput.reportValidity();
+                capacityInput.focus();
+                return;
+            }
+            capacityInput.setCustomValidity('');
             const duplicate = tankerTypes.find((type) => type.id !== currentId && (type.name === name || type.capacity === capacity));
             if (duplicate) {
                 event.preventDefault();

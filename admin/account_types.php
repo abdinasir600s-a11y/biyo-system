@@ -112,7 +112,7 @@ $rowsStmt = $pdo->prepare("
     LEFT JOIN company_accounts ca ON ca.account_type = at.type_name
     $sqlWhere 
     GROUP BY at.type_id 
-    ORDER BY at.type_id DESC 
+    ORDER BY at.type_id ASC 
     LIMIT {$pagination['per_page']} OFFSET {$pagination['offset']}
 ");
 $rowsStmt->execute($params);
@@ -220,9 +220,9 @@ echo ui_summary_cards([
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($rows as $r): ?>
+            <?php foreach ($rows as $rowIndex => $r): ?>
             <tr>
-                <td><?php echo (int)$r['type_id']; ?></td>
+                <td><?php echo (int)$pagination['offset'] + (int)$rowIndex + 1; ?></td>
                 <td style="font-weight: 500;"><?php echo htmlspecialchars($r['type_name']); ?></td>
                 <td><span class="badge badge-info" style="background: var(--bg-soft); color: var(--primary); border: 1px solid var(--line); font-size: 0.8rem;"><?php echo (int)$r['linked_count']; ?> Accounts</span></td>
                 <td><?php echo ui_status_badge((string)$r['status']); ?></td>

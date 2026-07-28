@@ -73,6 +73,16 @@ if (!admin_is_driver() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
         $newOrderId = (int)$pdo->lastInsertId();
         admin_log_order_status($pdo, $newOrderId, 'Pending', 'Order created');
         admin_log_audit($pdo, 'create_order', 'Order', $newOrderId, null, ['customer_id' => (int)$_POST['customer_id'], 'order_type' => $orderType, 'quantity' => $qty]);
+        $createdOrderNoStmt = $pdo->prepare("SELECT order_no FROM orders WHERE order_id = ? LIMIT 1");
+        $createdOrderNoStmt->execute([$newOrderId]);
+        $createdOrderNo = (string)($createdOrderNoStmt->fetchColumn() ?: ('#' . $newOrderId));
+        admin_upsert_customer_notification(
+            $pdo,
+            (int)$_POST['customer_id'],
+            $newOrderId,
+            'Admin created a new order',
+            'Order ' . $createdOrderNo . ' was created for you by admin. Open My Orders to review its details and status.'
+        );
         admin_set_flash('success', 'Order request created.');
         $createRedirectUrl = '/biyo-system/admin/order_detail?order_id=' . $newOrderId . '&flow=1&step=2';
     } catch (Throwable $e) {

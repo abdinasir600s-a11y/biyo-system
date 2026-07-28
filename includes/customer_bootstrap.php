@@ -103,6 +103,34 @@ function customer_get_flash(): ?array {
  * @return array            Array of payment notifications
  */
 function customer_notifications(PDO $pdo, int $customerId): array {
+    // Ensure payment requests created from every admin workflow appear in the
+    // customer bell, including order_detail's request-customer action.
+    $pendingRequests = $pdo->prepare("
+        SELECT opr.order_id, opr.requested_amount, COALESCE(opr.request_note, '') AS request_note
+        FROM order_payment_requests opr
+        WHERE opr.customer_id = ? AND opr.status = 'Pending'
+    ");
+    $pendingRequests->execute([$customerId]);
+    foreach ($pendingRequests->fetchAll() as $request) {
+        $title = 'Payment requested';
+        $message = 'Admin requested payment of $' . number_format((float)$request['requested_amount'], 2) . '.';
+        if (trim((string)$request['request_note']) !== '') {
+            $message .= ' ' . trim((string)$request['request_note']);
+        }
+        $exists = $pdo->prepare("
+            SELECT notification_id
+            FROM customer_notifications
+            WHERE customer_id = ? AND order_id = ? AND title = ?
+            LIMIT 1
+        ");
+        $exists->execute([$customerId, (int)$request['order_id'], $title]);
+        if (!$exists->fetchColumn()) {
+            $pdo->prepare("
+                INSERT INTO customer_notifications (customer_id, order_id, title, message)
+                VALUES (?, ?, ?, ?)
+            ")->execute([$customerId, (int)$request['order_id'], $title, $message]);
+        }
+    }
     $stmt = $pdo->prepare("
         (SELECT 'payment' AS source_type, 1 AS is_read, 'Lacag Bixin' AS type, CONCAT('Lacag Bixin: $', p.amount) AS title, p.notes AS message, p.payment_date AS created_at, o.order_no
          FROM payments p

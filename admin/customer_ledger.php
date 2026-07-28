@@ -173,6 +173,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ->execute([$orderId, $customerId, (float)$summary['debt_total'], $employeeId]);
                 admin_set_flash('success', 'Payment request sent to customer app.');
             }
+            admin_upsert_customer_notification(
+                $pdo,
+                $customerId,
+                $orderId,
+                'Payment requested',
+                'Admin requested payment of $' . number_format((float)$summary['debt_total'], 2) . '. Open My Orders to review and pay the request.'
+            );
             header("Location: customer_ledger.php?customer_id=" . $customerId);
             exit();
         } catch (Exception $e) {

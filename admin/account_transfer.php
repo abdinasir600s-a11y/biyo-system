@@ -36,13 +36,16 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS account_transfers (
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_transfer'])) {
     $fromId = (int)$_POST['from_account_id'];
     $toId = (int)$_POST['to_account_id'];
-    $amount = (float)$_POST['amount'];
+    $amountRaw = trim((string)($_POST['amount'] ?? ''));
+    $amount = preg_match('/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/', $amountRaw)
+        ? round((float)$amountRaw, 2)
+        : -1;
     $notes = $_POST['notes'] ?? '';
 
     if ($fromId === $toId) {
         admin_set_flash('error', 'Cannot transfer to the same account.');
     } elseif ($amount <= 0) {
-        admin_set_flash('error', 'Amount must be greater than zero.');
+        admin_set_flash('error', 'Amount must be greater than zero. Decimals are allowed.');
     } else {
         try {
             $pdo->beginTransaction();
@@ -139,7 +142,7 @@ echo ui_summary_cards([
         <form class="ui-form" method="POST">
             <?php echo ui_select('from_account_id', 'From Account', $accountOptions, ''); ?>
             <?php echo ui_select('to_account_id', 'To Account', $accountOptions, ''); ?>
-            <?php echo ui_input('amount', 'Amount ($)', 'number', '0', '0.00'); ?>
+            <?php echo ui_input('amount', 'Amount ($)', 'text', '0', 'e.g. 10.50', true, 'js-money-positive', ['inputmode' => 'decimal']); ?>
             <div class="ui-field transfer-notes-field">
                 <label class="ui-label">Notes</label>
                 <textarea name="notes" class="ui-input" rows="1" placeholder="Reason for transfer..."></textarea>
