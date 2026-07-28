@@ -12,6 +12,7 @@
   ![MySQL](https://img.shields.io/badge/MySQL-8%2B-4479A1?logo=mysql&logoColor=white)
   ![XAMPP](https://img.shields.io/badge/XAMPP-Local%20Development-FB7A24?logo=apache&logoColor=white)
   ![Responsive](https://img.shields.io/badge/UI-Responsive-0798A5)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 </div>
 
 ---
@@ -26,6 +27,31 @@ role-based system.
 The interface is responsive and can be used from desktop, tablet, or mobile.
 A Flutter WebView wrapper is also included for Android and other supported
 Flutter platforms.
+
+## System Preview
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Administration Dashboard</strong><br><br>
+      <img src="docs/screenshots/dashboard.png" alt="Sahal Water Delivery administration dashboard">
+    </td>
+    <td width="50%" align="center">
+      <strong>Order Management</strong><br><br>
+      <img src="docs/screenshots/orders.png" alt="Sahal Water Delivery order management">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Purchases and Inventory</strong><br><br>
+      <img src="docs/screenshots/purchases.png" alt="Sahal Water Delivery purchases and inventory">
+    </td>
+    <td width="50%" align="center">
+      <strong>Supplier Payables</strong><br><br>
+      <img src="docs/screenshots/payables.png" alt="Sahal Water Delivery supplier payables">
+    </td>
+  </tr>
+</table>
 
 ## Main Features
 
@@ -239,8 +265,9 @@ computer's LAN IP and allow Apache through the Windows firewall.
 
 ## License
 
-No open-source license is currently included. Unless a license is added, all
-rights remain with the project owner.
+This project is released under the [MIT License](LICENSE).
+
+Copyright © 2026 abdinasiir600s.
 
 ---
 
