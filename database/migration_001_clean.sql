@@ -25,6 +25,7 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+
 CREATE TABLE `account_transfers` (
   `transfer_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `from_account_id` bigint(20) unsigned NOT NULL,
@@ -610,8 +611,8 @@ INSERT INTO `account_types` (`type_id`, `type_name`, `status`) VALUES
 INSERT INTO `company_accounts`
   (`account_id`, `account_name`, `account_type`, `balance`, `status`)
 VALUES
-  (1, 'Main Cash Box', 'Cash', 0.00, 'Active'),
-  (2, 'EVC-Plus', 'EVC-Plus', 0.00, 'Active');
+  (1, 'Main Cash Box', 'Cash', 00.00, 'Active'),
+  (2, 'EVC-Plus', 'EVC-Plus', 500.00, 'Active');
 
 INSERT INTO `payment_methods`
   (`payment_method_id`, `method_name`, `default_account_id`, `status`)
