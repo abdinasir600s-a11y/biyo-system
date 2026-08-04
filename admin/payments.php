@@ -273,6 +273,20 @@ $paymentsStmt = $pdo->prepare("
 $paymentsStmt->execute($params);
 $payments = $paymentsStmt->fetchAll();
 
+$paymentsPaginationHtml = '';
+if ($pagination['total_pages'] > 1) {
+    $pageParams = $_GET;
+    $paymentsPaginationHtml = '<div class="pagination">';
+    for ($i = 1; $i <= $pagination['total_pages']; $i++) {
+        $label = $pagination['total_pages'] - $i + 1;
+        $pageParams['page'] = $i;
+        $url = '?' . http_build_query($pageParams);
+        $active = $i === $pagination['page'] ? 'active' : '';
+        $paymentsPaginationHtml .= '<a class="page-link ' . $active . '" href="' . htmlspecialchars($url) . '">' . $label . '</a>';
+    }
+    $paymentsPaginationHtml .= '</div>';
+}
+
 $paymentCount = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE deleted_at IS NULL")->fetchColumn();
 $inCount = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE direction='IN' AND deleted_at IS NULL")->fetchColumn();
 $outCount = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE direction='OUT' AND deleted_at IS NULL")->fetchColumn();
@@ -406,7 +420,7 @@ echo ui_summary_cards([
             <input type="hidden" name="direction" value="IN">
             <?php echo ui_select('payment_method_id', 'Payment Method', $methodOptions); ?>
             <input type="hidden" name="company_account_id" value="">
-            <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('payer_phone', 'Mobile Money Phone', 'text', '', 'Enter phone no', false, '', ['data-evc-plus-phone' => '1', 'autocomplete' => 'off'])); ?>
+            <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('payer_phone', 'EVC-Plus Phone', 'text', '', 'Enter EVC-Plus phone number', false, '', ['data-evc-plus-phone' => '1', 'autocomplete' => 'off'])); ?>
             <?php echo ui_input('amount', 'Amount', 'number', '', 'Auto-filled from selected reference', true, '', ['min' => '0.01', 'step' => 'any']); ?>
             <?php echo ui_input('notes', 'Notes', 'text', '', 'optional', false); ?>
             <div class="ui-full"><?php echo ui_button('Save Payment', 'record_payment'); ?></div>
@@ -433,18 +447,7 @@ echo ui_summary_cards([
                     }
                     ?>
                 </td>
-                <td>
-                    <?php 
-                    $displayReferenceNo = (int)$pagination['offset'] + (int)$paymentRowIndex + 1;
-                    if ($row['reference_type'] === 'DebtPayment') {
-                        echo $displayReferenceNo . ' — Customer: ' . htmlspecialchars($row['customer_name'] ?? 'Unknown');
-                    } elseif ($row['reference_type'] === 'SupplierDebtPay') {
-                        echo $displayReferenceNo . ' — Source: ' . htmlspecialchars($row['water_source_name'] ?? 'Unknown');
-                    } else {
-                        echo $displayReferenceNo;
-                    }
-                    ?>
-                </td>
+                <td><?php echo (int)$pagination['total'] - ((int)$pagination['offset'] + (int)$paymentRowIndex); ?></td>
                 <td><?php echo ui_status_badge((string)$row['direction']); ?></td>
                 <td><?php echo htmlspecialchars($row['method_name']); ?></td>
                 <td><?php echo htmlspecialchars(number_format((float)$row['amount'], 2)); ?></td>
@@ -467,7 +470,7 @@ echo ui_summary_cards([
         <?php if (!$payments): ?><tr><td colspan="8">No payments found.</td></tr><?php endif; ?>
         </tbody>
     </table>
-    <?php echo ui_pagination_links($pagination['page'], $pagination['total_pages']); ?>
+    <?php echo $paymentsPaginationHtml; ?>
 </section>
 <?php
 $content = ob_get_clean();

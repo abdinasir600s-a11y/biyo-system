@@ -21,17 +21,6 @@ require_once __DIR__ . '/../includes/admin_bootstrap.php';
 
 // ── TABLE AUTO-CREATE (Haddii table-ku uusan jirin, abuuri) ──
 // account_transfers: Diiwaanka lacag wareejinta accounts dhexdooda
-$pdo->exec("CREATE TABLE IF NOT EXISTS account_transfers (
-    transfer_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    from_account_id BIGINT UNSIGNED NOT NULL,
-    to_account_id BIGINT UNSIGNED NOT NULL,
-    amount DECIMAL(14,2) NOT NULL,
-    notes TEXT DEFAULT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_transfer_from FOREIGN KEY (from_account_id) REFERENCES company_accounts(account_id),
-    CONSTRAINT fk_transfer_to FOREIGN KEY (to_account_id) REFERENCES company_accounts(account_id)
-)");
-
 // Handle POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_transfer'])) {
     $fromId = (int)$_POST['from_account_id'];

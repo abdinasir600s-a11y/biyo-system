@@ -29,11 +29,6 @@ try {
     $hasAddsToInventory = false;
 }
 
-// Ensure orders has customer_unit_price
-try {
-    $pdo->exec("ALTER TABLE orders ADD COLUMN customer_unit_price DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER purchase_unit_cost");
-} catch (Exception $e) {}
-
 function order_amount_payment_status(float $paidAmount, float $totalAmount): string {
     if ($totalAmount <= 0 || $paidAmount <= 0) {
         return 'Unpaid';

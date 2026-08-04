@@ -16,24 +16,17 @@
  */
 require_once __DIR__ . '/../includes/admin_bootstrap.php';
 
+if (
+    ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_type']))
+    || isset($_GET['delete'])
+    || isset($_GET['edit'])
+) {
+    admin_set_flash('error', 'Account types are fixed to Cash and EVC-Plus.');
+    header('Location: /biyo-system/admin/account_types');
+    exit();
+}
+
 // Ã¢â€â‚¬Ã¢â€â‚¬ TABLE AUTO-CREATE (Haddii table-ku uusan jirin, abuuri) Ã¢â€â‚¬Ã¢â€â‚¬
-$pdo->exec("CREATE TABLE IF NOT EXISTS account_types (
-    type_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    type_name VARCHAR(100) NOT NULL UNIQUE,
-    status ENUM('Active','Inactive') DEFAULT 'Active',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-)");
-
-// Ensure company_accounts has created_at (for the view details modal)
-// AND ensure account_type is VARCHAR (to support dynamic types from this table)
-try {
-    $pdo->exec("ALTER TABLE company_accounts ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
-} catch (Exception $e) {}
-
-try {
-    $pdo->exec("ALTER TABLE company_accounts MODIFY COLUMN account_type VARCHAR(100)");
-} catch (Exception $e) {}
-
 // Auto-import unique types from company_accounts if they don't exist
 $pdo->exec("INSERT IGNORE INTO account_types (type_name, status) 
             SELECT DISTINCT account_type, 'Active' 
@@ -95,7 +88,7 @@ if (isset($_GET['delete']) && ctype_digit($_GET['delete'])) {
 
 $search = trim((string)($_GET['search'] ?? ''));
 $statusFilter = trim((string)($_GET['status'] ?? ''));
-$where = [];
+$where = ["LOWER(REPLACE(at.type_name, ' ', '-')) IN ('cash', 'evc-plus')"];
 $params = [];
 if ($search !== '') { $where[] = "at.type_name LIKE ?"; $params[] = '%' . $search . '%'; }
 if ($statusFilter !== '') { $where[] = "at.status = ?"; $params[] = $statusFilter; }
@@ -146,10 +139,6 @@ echo ui_summary_cards([
     ['icon' => 'fi fi-rr-link', 'value' => array_sum(array_column($rows, 'linked_count')), 'label' => 'Linked Accounts', 'color' => 'c4'],
 ]);
 ?>
-<div class="page-actions">
-    <button class="toggle-form-btn" type="button" data-open-modal="typeModal"><?php echo $edit ? 'Edit Type' : 'New Type'; ?></button>
-</div>
-
 <section class="card">
     <form class="ui-form" method="GET">
         <?php echo ui_input('search', 'Search', 'text', $search, 'account type name', false); ?>
@@ -157,21 +146,6 @@ echo ui_summary_cards([
         <div class="ui-full"><?php echo ui_button('Apply Filters', 'apply_filters'); ?></div>
     </form>
 </section>
-
-<div id="typeModal" class="modal-backdrop <?php echo $edit ? 'show' : ''; ?>">
-    <div class="modal-card">
-        <div class="modal-head">
-            <h3><?php echo $edit ? 'Edit' : 'New'; ?> Account Type</h3>
-            <button class="modal-close-btn" type="button" data-close-modal>x</button>
-        </div>
-        <form class="ui-form" method="POST">
-            <?php if ($edit): ?><input type="hidden" name="type_id" value="<?php echo (int)$edit['type_id']; ?>"><?php endif; ?>
-            <?php echo ui_input('type_name', 'Type Name', 'text', $edit['type_name'] ?? '', 'e.g. Bank, Cash, EVC-Plus'); ?>
-            <?php echo ui_select('status', 'Status', ['Active' => 'Active', 'Inactive' => 'Inactive'], $edit['status'] ?? 'Active'); ?>
-            <div class="ui-full"><?php echo ui_button('Save Type', 'save_type'); ?></div>
-        </form>
-    </div>
-</div>
 
 <?php if ($viewDetails): ?>
 <div id="viewModal" class="modal-backdrop show">
@@ -227,14 +201,8 @@ echo ui_summary_cards([
                 <td><span class="badge badge-info" style="background: var(--bg-soft); color: var(--primary); border: 1px solid var(--line); font-size: 0.8rem;"><?php echo (int)$r['linked_count']; ?> Accounts</span></td>
                 <td><?php echo ui_status_badge((string)$r['status']); ?></td>
                 <td>
-                    <?php $isCoreEvc = strtolower((string)$r['type_name']) === 'evc-plus'; ?>
                     <div style="display: flex; gap: 10px;">
                         <a href="?view=<?php echo (int)$r['type_id']; ?>" class="action-btn-styled view" title="View"><i class="fi fi-rr-eye"></i></a>
-                        <?php if (!$isCoreEvc): ?>
-                            <a href="?edit=<?php echo (int)$r['type_id']; ?>" class="action-btn-styled edit" title="Edit"><i class="fi fi-rr-edit"></i></a>
-                        <?php endif; ?>
-                        <?php if (!$isCoreEvc && (int)$r['linked_count'] === 0): ?>
-                        <?php endif; ?>
                     </div>
                 </td>
             </tr>

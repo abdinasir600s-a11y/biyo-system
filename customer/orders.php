@@ -194,8 +194,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pay_order']) && ctype
         $methodNameStmt = $pdo->prepare("SELECT method_name FROM payment_methods WHERE payment_method_id = ? AND status = 'Active' LIMIT 1");
         $methodNameStmt->execute([$methodId]);
         $selectedMethodName = trim((string)$methodNameStmt->fetchColumn());
-        if (strtolower($selectedMethodName) === 'cash') {
-            throw new RuntimeException('Cash payment is not available from the customer app.');
+        if (strtolower(str_replace(' ', '-', $selectedMethodName)) !== 'evc-plus') {
+            throw new RuntimeException('Customer payments are available through EVC-Plus only.');
         }
         $accountId = admin_payment_method_default_account($pdo, $methodId);
         if (!$accountId && !admin_is_mobile_money_method($pdo, $methodId)) {
@@ -278,7 +278,7 @@ foreach ($districts as $d) {
 
 $methodOptions = admin_payment_method_options($pdo, 'Select Method');
 foreach ($methodOptions as $methodId => $methodName) {
-    if (strtolower(trim((string)$methodName)) === 'cash') {
+    if ($methodId !== '' && strtolower(str_replace(' ', '-', trim((string)$methodName))) !== 'evc-plus') {
         unset($methodOptions[$methodId]);
     }
 }

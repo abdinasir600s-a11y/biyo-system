@@ -10,65 +10,6 @@ function admin_ensure_operational_schema(PDO $pdo): void {
         return;
     }
 
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS audit_logs (
-            audit_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            user_id BIGINT UNSIGNED NULL,
-            employee_id BIGINT UNSIGNED NULL,
-            action VARCHAR(80) NOT NULL,
-            entity_type VARCHAR(80) NOT NULL,
-            entity_id BIGINT UNSIGNED NULL,
-            old_values LONGTEXT NULL,
-            new_values LONGTEXT NULL,
-            ip_address VARCHAR(64) NULL,
-            user_agent VARCHAR(255) NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (audit_id),
-            KEY idx_audit_entity (entity_type, entity_id),
-            KEY idx_audit_created_at (created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS system_settings (
-            setting_key VARCHAR(120) NOT NULL,
-            setting_value TEXT NULL,
-            updated_by_user_id BIGINT UNSIGNED NULL,
-            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (setting_key)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS payment_reversals (
-            reversal_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            original_payment_id BIGINT UNSIGNED NOT NULL,
-            reversal_payment_id BIGINT UNSIGNED NOT NULL,
-            reason TEXT NULL,
-            reversed_by_employee_id BIGINT UNSIGNED NULL,
-            reversed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (reversal_id),
-            UNIQUE KEY uq_payment_reversal_original (original_payment_id),
-            KEY idx_payment_reversal_reversal (reversal_payment_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    ");
-
-    foreach ([
-        "ALTER TABLE orders ADD COLUMN deleted_at DATETIME NULL",
-        "ALTER TABLE orders ADD COLUMN deleted_by_user_id BIGINT UNSIGNED NULL",
-        "ALTER TABLE water_purchases ADD COLUMN deleted_at DATETIME NULL",
-        "ALTER TABLE water_purchases ADD COLUMN deleted_by_user_id BIGINT UNSIGNED NULL",
-        "ALTER TABLE payments ADD COLUMN deleted_at DATETIME NULL",
-        "ALTER TABLE payments ADD COLUMN deleted_by_user_id BIGINT UNSIGNED NULL",
-        "ALTER TABLE payments ADD COLUMN reversed_at DATETIME NULL",
-        "ALTER TABLE payments ADD COLUMN reversed_by_payment_id BIGINT UNSIGNED NULL",
-        "ALTER TABLE orders ADD COLUMN customer_unit_price DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER purchase_unit_cost",
-    ] as $sql) {
-        try {
-            $pdo->exec($sql);
-        } catch (Throwable $e) {
-            // Column already exists on upgraded databases.
-        }
-    }
-
     $defaults = [
         'company_name' => 'Sahal Water Delivery',
         'support_email' => 'info@sahalwater.com',
@@ -480,7 +421,8 @@ function admin_active_payment_methods(PDO $pdo): array {
         LEFT JOIN company_accounts ca ON ca.account_id = pm.default_account_id
         WHERE pm.status = 'Active'
           AND (pm.default_account_id IS NULL OR ca.status = 'Active')
-        ORDER BY pm.method_name ASC
+          AND LOWER(REPLACE(pm.method_name, ' ', '-')) IN ('cash', 'evc-plus')
+        ORDER BY FIELD(LOWER(REPLACE(pm.method_name, ' ', '-')), 'cash', 'evc-plus')
     ")->fetchAll();
 }
 
@@ -492,13 +434,6 @@ function admin_ensure_mobile_money_standalone_schema(PDO $pdo): void {
     if ($pdo->inTransaction()) {
         return;
     }
-
-    try {
-        $pdo->exec("ALTER TABLE payment_methods MODIFY default_account_id BIGINT UNSIGNED NULL");
-    } catch (Throwable $e) {}
-    try {
-        $pdo->exec("ALTER TABLE payments MODIFY company_account_id BIGINT UNSIGNED NULL");
-    } catch (Throwable $e) {}
 
     $evcAccountId = null;
 
@@ -596,12 +531,12 @@ function admin_is_mobile_money_method(PDO $pdo, int $methodId): bool {
     $stmt = $pdo->prepare("SELECT method_name FROM payment_methods WHERE payment_method_id = ? AND status = 'Active' LIMIT 1");
     $stmt->execute([$methodId]);
     $name = strtolower(trim((string)$stmt->fetchColumn()));
-    return in_array($name, ['evc-plus', 'mobile-money'], true);
+    return $name === 'evc-plus';
 }
 
 function admin_mobile_money_method_ids(PDO $pdo): array {
     admin_ensure_mobile_money_standalone_schema($pdo);
-    $stmt = $pdo->query("SELECT payment_method_id FROM payment_methods WHERE LOWER(method_name) IN ('evc-plus', 'mobile-money') AND status = 'Active'");
+    $stmt = $pdo->query("SELECT payment_method_id FROM payment_methods WHERE LOWER(method_name) = 'evc-plus' AND status = 'Active'");
     return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 

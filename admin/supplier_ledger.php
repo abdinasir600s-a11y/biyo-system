@@ -198,7 +198,7 @@ echo ui_summary_cards([
             </div>
 
             <input type="hidden" name="company_account_id" value="">
-            <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('payer_phone', 'Mobile Money Phone', 'text', '', 'Enter phone no', false, '', ['data-evc-plus-phone' => '1', 'autocomplete' => 'off'])); ?>
+            <?php echo str_replace('<div class="ui-field"', '<div class="ui-field js-evc-plus-phone-wrap" style="display:none;"', ui_input('payer_phone', 'EVC-Plus Phone', 'text', '', 'Enter EVC-Plus phone number', false, '', ['data-evc-plus-phone' => '1', 'autocomplete' => 'off'])); ?>
             
             <?php echo ui_input('notes', 'Notes / Description', 'text', '', 'e.g. Payment for water purchases debt', false, 'ui-full'); ?>
             

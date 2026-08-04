@@ -152,33 +152,48 @@ Flutter platforms.
 
 3. Start **Apache** and **MySQL** from the XAMPP Control Panel.
 
-4. Open phpMyAdmin and import:
+4. Open phpMyAdmin and create an empty database named:
+
+   ```text
+   biyo_tanker_system
+   ```
+
+5. Select that database, then import:
 
    ```text
    database/migration_001_clean.sql
    ```
 
-   > [!WARNING]
-   > The clean migration begins with `DROP DATABASE IF EXISTS
-   > biyo_tanker_system`. Use it only for a fresh installation or after making
-   > a verified backup. Do not run it against a database containing data you
-   > need to preserve.
+   The migration is hosting-safe: it does not drop, create, or select a
+   database. It creates the 29 tables used by the application and inserts only
+   essential master data.
 
-5. Verify the database credentials in
-   [`config/database.php`](config/database.php):
+6. The local XAMPP defaults are already configured. On a hosted server, provide
+   the connection through environment variables:
 
-   ```php
-   define('DB_HOST', 'localhost');
-   define('DB_USER', 'root');
-   define('DB_PASS', '');
-   define('DB_NAME', 'biyo_tanker_system');
+   ```text
+   DB_HOST=your-database-host
+   DB_USER=your-database-user
+   DB_PASS=your-database-password
+   DB_NAME=your-database-name
    ```
 
-6. Open the application:
+7. Open the application:
 
    ```text
    http://localhost/biyo-system/
    ```
+
+8. Sign in with the temporary administrator account:
+
+   ```text
+   Email:    admin@biyo.local
+   Password: ChangeMe@2026!
+   ```
+
+   > [!IMPORTANT]
+   > Change the temporary administrator password immediately after the first
+   > login, especially before exposing the application to the internet.
 
 ## Mobile WebView
 

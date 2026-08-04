@@ -18,6 +18,16 @@
 require_once __DIR__ . '/../includes/admin_bootstrap.php';
 admin_ensure_mobile_money_standalone_schema($pdo);
 
+if (
+    ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_account']))
+    || isset($_GET['delete'])
+    || isset($_GET['edit'])
+) {
+    admin_set_flash('error', 'Company accounts are fixed to Main Cash Box and EVC-Plus.');
+    header('Location: /biyo-system/admin/company_accounts');
+    exit();
+}
+
 // Ã¢â€â‚¬Ã¢â€â‚¬ POST HANDLER: Account Create/Update Ã¢â€â‚¬Ã¢â€â‚¬
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_account'])) {
     try {
@@ -65,7 +75,7 @@ if (isset($_GET['delete']) && ctype_digit($_GET['delete'])) {
 
 $search = trim((string)($_GET['search'] ?? ''));
 $statusFilter = trim((string)($_GET['status'] ?? ''));
-$where = [];
+$where = ["LOWER(REPLACE(ca.account_type, ' ', '-')) IN ('cash', 'evc-plus')"];
 $params = [];
 if ($search !== '') { $where[] = "(ca.account_name LIKE ? OR ca.account_type LIKE ?)"; $params[] = '%' . $search . '%'; $params[] = '%' . $search . '%'; }
 if ($statusFilter !== '') { $where[] = "ca.status = ?"; $params[] = $statusFilter; }
@@ -121,28 +131,11 @@ echo ui_summary_cards([
     ['icon' => 'fi fi-rr-coins', 'value' => $totalBalance, 'display_value' => number_format($totalBalance, 2), 'label' => 'Total Balance', 'color' => 'c4'],
 ]);
 ?>
-<div class="page-actions"><button class="toggle-form-btn" type="button" data-open-modal="accountModal"><?php echo $edit ? 'Edit Account' : 'New Account'; ?></button></div>
 <section class="card"><form class="ui-form" method="GET">
 <?php echo ui_input('search','Search','text',$search,'account/type',false); ?>
 <?php echo ui_select('status','Status',[''=>'All','Active'=>'Active','Inactive'=>'Inactive'],$statusFilter,false); ?>
 <div class="ui-full"><?php echo ui_button('Apply Filters','apply_filters'); ?></div>
 </form></section>
-<?php
-$typesStmt = $pdo->query("SELECT type_name FROM account_types WHERE status = 'Active' ORDER BY type_name ASC");
-$accountTypes = $typesStmt->fetchAll(PDO::FETCH_COLUMN);
-$typeOptions = array_combine($accountTypes, $accountTypes);
-if (!$typeOptions) { $typeOptions = ['Cash' => 'Cash', 'EVC-Plus' => 'EVC-Plus', 'Bank' => 'Bank']; }
-?>
-<div id="accountModal" class="modal-backdrop <?php echo $edit ? 'show' : ''; ?>"><div class="modal-card">
-<div class="modal-head"><h3><?php echo $edit ? 'Edit' : 'New'; ?> Account</h3><button class="modal-close-btn" type="button" data-close-modal>x</button></div>
-<form class="ui-form" method="POST">
-<?php if ($edit): ?><input type="hidden" name="account_id" value="<?php echo (int)$edit['account_id']; ?>"><?php endif; ?>
-<?php echo ui_input('account_name', 'Account Name', 'text', $edit['account_name'] ?? ''); ?>
-<?php echo ui_select('account_type', 'Account Type', $typeOptions, $edit['account_type'] ?? ($accountTypes[0] ?? 'Cash')); ?>
-<?php echo ui_input('balance', 'Balance', 'number', (string)($edit['balance'] ?? '0')); ?>
-<?php echo ui_select('status', 'Status', ['Active' => 'Active', 'Inactive' => 'Inactive'], $edit['status'] ?? 'Active'); ?>
-<div class="ui-full"><?php echo ui_button('Save Account', 'save_account'); ?></div>
-</form></div></div>
 <?php if ($view): ?>
 <div class="modal-backdrop show">
     <div class="modal-card">
@@ -182,14 +175,7 @@ if (!$typeOptions) { $typeOptions = ['Cash' => 'Cash', 'EVC-Plus' => 'EVC-Plus',
 <?php foreach($rows as $r): ?><tr>
 <td><?php echo htmlspecialchars($r['account_name']); ?></td><td><?php echo htmlspecialchars($r['account_type']); ?></td><td><?php echo htmlspecialchars(number_format((float)$r['balance'], 2)); ?></td><td><?php echo ui_status_badge((string)$r['status']); ?></td>
                 <td>
-                    <?php 
-                    $deleteUrl = ((int)($r['usage_count'] ?? 0) === 0) ? '/biyo-system/admin/company_accounts?delete=' . (int)$r['account_id'] : '';
-                    echo ui_action_icons(
-                        '',
-                        '/biyo-system/admin/company_accounts?edit=' . (int)$r['account_id'],
-                        '/biyo-system/admin/company_accounts?view=' . (int)$r['account_id']
-                    ); 
-                    ?>
+                    <?php echo ui_action_icons('', '', '/biyo-system/admin/company_accounts?view=' . (int)$r['account_id']); ?>
                 </td>
 </tr><?php endforeach; ?><?php if(!$rows): ?><tr><td colspan="5">No accounts found.</td></tr><?php endif; ?></tbody></table></section>
 <?php echo ui_pagination_links($pagination['page'], $pagination['total_pages']); ?>

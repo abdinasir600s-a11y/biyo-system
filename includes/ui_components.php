@@ -81,10 +81,14 @@ function ui_summary_cards($cards) {
 }
 
 function ui_paginate($totalItems, $perPage = 20) {
-    $page = (int)($_GET['page'] ?? 1);
-    if ($page < 1) $page = 1;
     $totalPages = max(1, ceil($totalItems / $perPage));
-    if ($page > $totalPages) $page = $totalPages;
+    $page = isset($_GET['page']) ? (int)$_GET['page'] : $totalPages;
+    if ($page < 1) {
+        $page = 1;
+    }
+    if ($page > $totalPages) {
+        $page = $totalPages;
+    }
     return [
         'total' => $totalItems,
         'per_page' => $perPage,

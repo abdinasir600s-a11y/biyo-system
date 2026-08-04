@@ -53,7 +53,7 @@ if (!admin_is_driver() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
             }
             $qty = max(1, (int)$tankerData['capacity_fuusto']);
         }
-        $stmt = $pdo->prepare("INSERT INTO orders (order_no, customer_id, order_type, requested_quantity_fuusto, requested_source_name, requested_source_owner_name, landmark, customer_note, vehicle_id, created_by_user_id, from_region_id, from_district_id, to_region_id, to_district_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        $stmt = $pdo->prepare("INSERT INTO orders (order_no, customer_id, order_type, requested_quantity_fuusto, requested_source_name, requested_source_owner_name, delivery_address, landmark, customer_note, vehicle_id, created_by_user_id, from_region_id, from_district_id, to_region_id, to_district_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
         $stmt->execute([
             admin_next_order_no($pdo),
             (int)$_POST['customer_id'],
@@ -61,6 +61,7 @@ if (!admin_is_driver() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
             $qty,
             $orderType === 'Baraakad' ? ($_POST['requested_source_name'] ?: null) : null,
             $orderType === 'Baraakad' ? ($_POST['requested_source_owner_name'] ?: null) : null,
+            '',
             $_POST['landmark'] ?: null,
             $_POST['customer_note'] ?: null,
             $vehicleId,

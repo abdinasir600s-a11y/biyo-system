@@ -8,6 +8,16 @@
 require_once __DIR__ . '/../includes/admin_bootstrap.php';
 admin_ensure_mobile_money_standalone_schema($pdo);
 
+if (
+    ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_method']))
+    || isset($_GET['delete'])
+    || isset($_GET['edit'])
+) {
+    admin_set_flash('error', 'Payment methods are fixed to Cash and EVC-Plus.');
+    header('Location: /biyo-system/admin/payment_methods');
+    exit();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_method'])) {
     try {
         $methodName = trim((string)$_POST['method_name']);
@@ -63,15 +73,9 @@ if (isset($_GET['delete']) && ctype_digit($_GET['delete'])) {
     exit();
 }
 
-$accounts = $pdo->query("SELECT account_id, account_name FROM company_accounts WHERE status='Active' ORDER BY account_name")->fetchAll();
-$accountOptions = ['' => 'Select account'];
-foreach ($accounts as $a) {
-    $accountOptions[$a['account_id']] = $a['account_name'];
-}
-
 $search = trim((string)($_GET['search'] ?? ''));
 $statusFilter = trim((string)($_GET['status'] ?? ''));
-$where = [];
+$where = ["LOWER(REPLACE(pm.method_name, ' ', '-')) IN ('cash', 'evc-plus')"];
 $params = [];
 if ($search !== '') {
     $where[] = "(pm.method_name LIKE ? OR ca.account_name LIKE ?)";
@@ -131,21 +135,11 @@ echo ui_summary_cards([
     ['icon' => 'fi fi-rr-badge-check', 'value' => count(array_filter($rows, fn($r) => $r['status'] === 'Active')), 'label' => 'Active', 'color' => 'c2'],
 ]);
 ?>
-<div class="page-actions"><button class="toggle-form-btn" type="button" data-open-modal="methodModal"><?php echo $edit ? 'Edit Method' : 'New Method'; ?></button></div>
 <section class="card"><form class="ui-form" method="GET">
 <?php echo ui_input('search','Search','text',$search,'method/account',false); ?>
 <?php echo ui_select('status','Status',[''=>'All','Active'=>'Active','Inactive'=>'Inactive'],$statusFilter,false); ?>
 <div class="ui-full"><?php echo ui_button('Apply Filters','apply_filters'); ?></div>
 </form></section>
-<div id="methodModal" class="modal-backdrop <?php echo $edit ? 'show' : ''; ?>"><div class="modal-card">
-<div class="modal-head"><h3><?php echo $edit ? 'Edit' : 'New'; ?> Payment Method</h3><button class="modal-close-btn" type="button" data-close-modal>x</button></div>
-<form class="ui-form" method="POST">
-<?php if ($edit): ?><input type="hidden" name="payment_method_id" value="<?php echo (int)$edit['payment_method_id']; ?>"><?php endif; ?>
-<?php echo ui_input('method_name', 'Method Name', 'text', $edit['method_name'] ?? ''); ?>
-<?php echo ui_select('default_account_id', 'Default Account', $accountOptions, (string)($edit['default_account_id'] ?? ''), false); ?>
-<?php echo ui_select('status', 'Status', ['Active' => 'Active', 'Inactive' => 'Inactive'], $edit['status'] ?? 'Active'); ?>
-<div class="ui-full"><?php echo ui_button('Save Method', 'save_method'); ?></div>
-</form></div></div>
 <?php if ($view): ?>
 <div class="modal-backdrop show">
     <div class="modal-card">
@@ -179,12 +173,7 @@ echo ui_summary_cards([
 <?php foreach($rows as $r): ?><tr>
 <td><?php echo htmlspecialchars($r['method_name']); ?></td><td><?php echo htmlspecialchars($r['account_name']); ?></td><td><?php echo ui_status_badge((string)$r['status']); ?></td>
 <td>
-<?php
-$isCoreEvc = strtolower((string)$r['method_name']) === 'evc-plus';
-$deleteUrl = (!$isCoreEvc && (int)($r['usage_count'] ?? 0) === 0) ? '/biyo-system/admin/payment_methods?delete=' . (int)$r['payment_method_id'] : '';
-$editUrl = $isCoreEvc ? '' : '/biyo-system/admin/payment_methods?edit=' . (int)$r['payment_method_id'];
-echo ui_action_icons('', $editUrl, '/biyo-system/admin/payment_methods?view=' . (int)$r['payment_method_id']);
-?>
+<?php echo ui_action_icons('', '', '/biyo-system/admin/payment_methods?view=' . (int)$r['payment_method_id']); ?>
 </td>
 </tr><?php endforeach; ?><?php if(!$rows): ?><tr><td colspan="4">No payment methods found.</td></tr><?php endif; ?></tbody></table></section>
 <?php echo ui_pagination_links($pagination['page'], $pagination['total_pages']); ?>
